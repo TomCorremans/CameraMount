@@ -11,7 +11,9 @@ Copy this checklist into a GitHub issue. Mark any steps you could not test as un
 - Camera listed in Image Capture and the Auto-Mount menu
 - DCIM folders visible in Finder
 - Sample file copied and compared successfully
-- Eject and reconnect behavior
+- Whether the disk stays mounted after the first connection
+- Whether it stays ejected until you reconnect or scan again
+- Whether the disk and files reappear on the second connection
 - Importer name and whether it recognized the disk
 
 ## Hardware checks
