@@ -49,8 +49,12 @@ static BOOL validVersion(NSString *version) {
     return release;
 }
 - (BOOL)isNewerThan:(NSString *)installed {
-    return validVersion(installed) && [self.version compare:installed
-                                                    options:NSNumericSearch] == NSOrderedDescending;
+    NSArray *parts = [installed componentsSeparatedByString:@"-beta."];
+    NSString *base = parts.firstObject;
+    if (!validVersion(base) || parts.count > 2)
+        return NO;
+    NSComparisonResult order = [self.version compare:base options:NSNumericSearch];
+    return order == NSOrderedDescending || (order == NSOrderedSame && parts.count == 2);
 }
 @end
 

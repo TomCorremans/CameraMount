@@ -20,6 +20,8 @@ int main(void) {
         assert([r isNewerThan:@"1.9.9"]);
         assert(![r isNewerThan:@"1.10.0"]);
         assert(![r isNewerThan:@"2.0.0"]);
+        assert(![r isNewerThan:@"2.0.0-beta.1"]);
+        assert([sample(@"v2.0.0", NO, NO, @[]) isNewerThan:@"2.0.0-beta.1"]);
         assert([r.installerURL.absoluteString
             isEqual:
                 @"https://github.com/TomCorremans/CameraMount/releases/download/v1.10.0/CameraMount.dmg"]);
