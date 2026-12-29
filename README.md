@@ -57,8 +57,8 @@ No telemetry or external server is required. The random URL is accessible to loc
 Use macOS 14 or newer with the Apple command line developer tools. To install the tools, run `xcode-select --install`. From the project folder run the following commands.
 
 ```sh
-./test.sh
-./build.sh
+./scripts/test.sh
+./scripts/build.sh
 open "Camera Mount.app"
 ```
 
@@ -66,7 +66,7 @@ The build produces a locally signed app for Apple silicon and Intel Macs. No thi
 
 ## Development
 
-Run `./test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries, delayed catalog updates, automatic rescan and disconnection. Run `./test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](CONTRIBUTING.md) to report hardware results.
+Run `./scripts/test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries, delayed catalog updates, automatic rescan and disconnection. Run `./scripts/test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](.github/CONTRIBUTING.md) to report hardware results.
 
 ## License
 

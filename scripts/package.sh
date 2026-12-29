@@ -1,16 +1,16 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
-command -v dmgbuild >/dev/null || { echo "Install dmgbuild as described in CONTRIBUTING.md" >&2; exit 1; }
+cd "$(dirname "$0")/.."
+command -v dmgbuild >/dev/null || { echo "Install dmgbuild as described in .github/CONTRIBUTING.md" >&2; exit 1; }
 mkdir -p build
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 app="$tmp/Camera Mount.app"
-./build.sh "$app"
+./scripts/build.sh "$app"
 lipo "$app/Contents/MacOS/CameraMount" -verify_arch arm64 x86_64
-clang -Wall -O2 -fobjc-arc -framework Cocoa packaging/background.m -o "$tmp/draw"
+clang -Wall -O2 -fobjc-arc -framework Cocoa scripts/packaging/background.m -o "$tmp/draw"
 "$tmp/draw" "$tmp"
-dmgbuild -s packaging/settings.py -D "app=$app" -D "background=$tmp/background.png" \
+dmgbuild -s scripts/packaging/settings.py -D "app=$app" -D "background=$tmp/background.png" \
     "Install Camera Mount" "$tmp/CameraMount.dmg"
 hdiutil verify "$tmp/CameraMount.dmg"
 # Packaging may change extended attributes after signing. Verify the actual payload.
