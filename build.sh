@@ -10,7 +10,7 @@ cp LICENSE "$app/Contents/Resources/LICENSE"
 clang -Wall -O2 -fobjc-arc -framework Cocoa Icon.m -o "$tmp/icon"
 "$tmp/icon" "$tmp/AppIcon.iconset"
 iconutil -c icns "$tmp/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
-clang -mmacosx-version-min=14.0 -Wall -Wextra -Wno-unused-parameter -fobjc-arc -O2 \
+clang -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -Wall -Wextra -Wno-unused-parameter -fobjc-arc -O2 \
   -framework Cocoa -framework ImageCaptureCore -framework ServiceManagement \
   Main.m Model.m Camera.m Disk.m Server.m Volume.m -o "$app/Contents/MacOS/CameraMount"
 codesign --force --sign - "$app"

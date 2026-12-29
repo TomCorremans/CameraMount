@@ -17,3 +17,17 @@ A report from a new camera is useful even if the mount fails. Include the model,
 - Keep other models opt-in until they have hardware coverage. A USB ID alone cannot establish file reading support.
 - For a different transport, adapt the file name, folder, size, date and range-read callback in the Photo interface. ImageCaptureCore and its session lifecycle are currently specific to the camera adapter.
 - Format Objective-C sources with the supplied clang-format settings. Describe the affected devices, risks and tests in the pull request.
+
+## Package a macOS release
+
+On the build Mac, use a Python virtual environment with dmgbuild 2.0.0. The Python tooling is only used for packaging. End users need only the DMG.
+
+```sh
+python3 -m venv build/tools
+source build/tools/bin/activate
+python -m pip install dmgbuild==2.0.0
+./test.sh --mount
+./package.sh
+```
+
+The script generates a universal app, checks the disk image, verifies its embedded app signature and Applications link, and writes `build/CameraMount.dmg` and `build/CameraMount.dmg.sha256`. Keep those filenames stable for the README link. The local ad hoc signature checks app integrity only. State the absence of Developer ID signing and Apple notarization in the release notes.

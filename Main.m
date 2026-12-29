@@ -100,6 +100,20 @@ static BOOL mounted(Disk *disk) {
     } else if (service.status == SMAppServiceStatusRequiresApproval)
         [SMAppService openSystemSettingsLoginItems];
 }
+- (void)showGuide:(id)sender {
+    NSAlert *guide = [NSAlert new];
+    guide.messageText = @"Camera Mount lives in your menu bar";
+    guide.informativeText =
+        @"Connect a powered-on USB camera in PTP mode. Allow removable volume access if asked.\n\n"
+        @"The Leica M11-P mounts automatically. For other cameras, click the camera icon and choose "
+        @"Auto-Mount, then select your model.\n\n"
+        @"A filled icon means your read-only disk is ready. Choose Show in Finder to see your photos. Eject "
+        @"before unplugging.";
+    guide.icon = NSApp.applicationIconImage;
+    [guide addButtonWithTitle:@"Got It"];
+    [NSApp activate];
+    [guide runModal];
+}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Camera Mount"];
@@ -123,6 +137,7 @@ static BOOL mounted(Disk *disk) {
     models.submenu = self.models;
     models.enabled = YES;
     self.login = [self add:@"Open at Login" action:@selector(toggleLogin:)];
+    [self add:@"Getting Started…" action:@selector(showGuide:)];
     [self add:@"Quit Camera Mount" action:@selector(quit:)].keyEquivalent = @"q";
     self.camera = [Camera new];
     __weak MountApp *weakSelf = self;
@@ -150,6 +165,11 @@ static BOOL mounted(Disk *disk) {
             [app waiting];
     };
     [self waiting];
+    NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
+    if (![settings boolForKey:@"DidShowGuide"]) {
+        [self showGuide:nil];
+        [settings setBool:YES forKey:@"DidShowGuide"];
+    }
     [self.camera start];
     [NSTimer
         scheduledTimerWithTimeInterval:3
