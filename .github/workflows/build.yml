@@ -9,5 +9,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: ./scripts/test.sh
+      - run: ./scripts/test.sh --mtp
       - run: ./scripts/build.sh

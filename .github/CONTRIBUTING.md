@@ -45,3 +45,7 @@ python -m pip install dmgbuild==2.0.0
 ```
 
 The script generates a universal app, checks the disk image, verifies its embedded app signature and Applications link, and writes `build/CameraMount.dmg` and `build/CameraMount.dmg.sha256`. Keep those filenames stable for the README link. Keep the first-launch note consistent across the README, installer and release notes. Describe the actual signing and notarization status and the macOS prompt users may see.
+
+## MTP device reports
+
+Include the device model, OS or firmware, macOS version, USB mode and whether the MTP entry appeared in Auto-Mount. Check the folder layout, internal and removable storage, a file copy, ejection and reconnect. Verify the copy against a known original. Leave out personal files, serial numbers and raw logs.
