@@ -157,20 +157,21 @@ static BOOL mounted(Disk *disk) {
                 self.downloadButton = [alert addButtonWithTitle:@"Download Update"];
         } else {
             alert.messageText = @"You’re up to date";
-            alert.informativeText =
-                [NSString stringWithFormat:@"Installed version: %@\nLatest stable release: %@", current,
-                                           release.version];
+            alert.informativeText = [NSString stringWithFormat:@"Camera Mount %@ is installed.", current];
         }
         NSButton *close = [alert addButtonWithTitle:self.downloadButton ? @"Later" : @"OK"];
         [alert addButtonWithTitle:problem ? @"View Releases" : @"Release Notes"];
         // Keep the main run loop available for USB reads while this window is visible.
+        // Presenting the window directly skips AppKit’s usual modal layout pass.
+        [alert layout];
         NSWindow *window = alert.window;
         window.delegate = self;
         for (NSButton *button in alert.buttons) {
             button.target = self;
             button.action = button == close ? @selector(dismissUpdate:) : @selector(openUpdateLink:);
         }
-        close.keyEquivalent = @"\e";
+        if (self.downloadButton)
+            close.keyEquivalent = @"\e";
         [NSApp activate];
         [window center];
         [window makeKeyAndOrderFront:nil];
