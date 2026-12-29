@@ -45,7 +45,8 @@ Updates are manual. Finish any transfers, eject the camera disk and quit Camera 
 
 ## Limits and troubleshooting
 
-- Image Capture sometimes signals completion before files arrive. Camera Mount waits for late batches and retries an empty catalog up to three times. If no files appear, check that the camera is awake and choose **Scan for Camera**.
+- **The disk appears empty after reconnecting.** Wake the camera and check whether Image Capture lists the photos. If it does, finish any transfers, eject the disk and choose **Scan for Camera** from the menu bar. If the problem recurs, [report what happened on both connections](.github/CONTRIBUTING.md#camera-compatibility-report).
+- Image Capture sometimes signals completion before files arrive. Camera Mount waits for late batches and retries an empty catalog up to three times.
 - A filled camera icon means the volume is mounted. If no model is listed, check Apple's Image Capture app, the cable, permissions and USB mode. Quit other software that needs exclusive camera access and rescan.
 - Keep the camera awake during reads. An interrupted read can leave an incomplete copy on the destination. Verify imported files before clearing a card.
 - FAT32 limits each file to less than 4 GiB. Oversized, empty and unnamed entries are skipped. The menu reports skipped entries. Unsupported filenames or very large catalogs can prevent mounting. Reported capacity represents a virtual disk.
