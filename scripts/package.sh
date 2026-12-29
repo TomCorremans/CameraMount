@@ -20,7 +20,7 @@ hdiutil verify "$tmp/CameraMount.dmg"
     hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$tmp/CameraMount.dmg"
     trap 'hdiutil detach "$mount"' EXIT
     test "$(readlink "$mount/Applications")" = /Applications
-    codesign --verify --all-architectures --strict "$mount/Camera Mount.app"
+    codesign --verify --deep --all-architectures --strict "$mount/Camera Mount.app"
 )
 cp "$tmp/CameraMount.dmg" build/CameraMount.dmg
 (cd build && shasum -a 256 CameraMount.dmg > CameraMount.dmg.sha256)
