@@ -127,7 +127,7 @@
     // A completion callback can precede both stores' file batches. Listen
     // for late additions and recheck before discarding the current session.
     if (_retries >= 3) {
-        self.status(@"No files found · Scan for Camera to retry");
+        self.status(@"No files found · Scan for Devices to retry");
         return;
     }
     self.status(@"Waiting for camera files…");

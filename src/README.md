@@ -12,3 +12,7 @@
 ## Updates
 
 [Updates.m](Updates.m) handles manual release checks independently of camera access.
+
+## MTP storage
+
+[MTP.m](MTP.m) detects supported USB models and imaging interfaces that identify themselves as MTP. Only enabled models start a libmtp session. The adapter passes folder components and file readers to [Volume.m](Volume.m). A separate queue serializes device access. Ejection closes the session and any temporary file used for players without partial reads.

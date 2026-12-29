@@ -1,5 +1,6 @@
 #import "Disk.h"
 #import "Model.h"
+#import "MTP.h"
 #import "Updates.h"
 #import <ServiceManagement/ServiceManagement.h>
 #include <sys/mount.h>
@@ -25,6 +26,9 @@ static BOOL mounted(Disk *disk) {
 @property NSStatusItem *item;
 @property NSMenuItem *stateLine, *detailLine, *eject, *retry, *login, *reveal;
 @property Camera *camera;
+@property MTPDevice *mtp;
+@property NSArray<MTPDevice *> *players;
+@property BOOL scanningUSB, rescanUSB;
 @property NSMenu *models;
 @property NSUInteger skipped;
 @property Disk *disk;
@@ -63,6 +67,90 @@ static BOOL mounted(Disk *disk) {
     if (enable && !self.busy && !self.disk)
         [self.camera connect:device];
 }
+- (void)releaseMTP {
+    if (!self.mtp)
+        return;
+    [self.mtp close];
+    self.mtp = nil;
+    if (!self.quitting)
+        [self.camera start];
+}
+- (void)connectMTP:(MTPDevice *)device {
+    if (self.busy || self.disk || self.mtp || self.camera.device || self.quitting)
+        return;
+    [self.camera stop];
+    self.mtp = [device newSession];
+    self.disconnected = NO;
+    [self show:@"Reading MTP folders…" detail:@"Keep the device unlocked"];
+    MTPDevice *session = self.mtp;
+    [session open:^(NSArray<Photo *> *files, NSUInteger skipped, NSString *problem) {
+        if (self.mtp != session)
+            return;
+        if (problem) {
+            [self releaseMTP];
+            [self show:@"Couldn’t open MTP storage" detail:problem];
+            return;
+        }
+        self.skipped = skipped;
+        self.pending = files;
+        [self mountPending];
+    }];
+}
+- (void)toggleMTP:(NSMenuItem *)item {
+    MTPDevice *device = item.representedObject;
+    BOOL enable = item.state != NSControlStateValueOn;
+    [NSUserDefaults.standardUserDefaults setBool:enable forKey:device.key];
+    if (enable) {
+        for (MTPDevice *current in self.players) {
+            if ([current.connection isEqual:device.connection]) {
+                [self connectMTP:current];
+                break;
+            }
+        }
+    }
+}
+- (void)pollUSB:(BOOL)rescan {
+    self.rescanUSB |= rescan;
+    if (self.scanningUSB || self.quitting)
+        return;
+    self.scanningUSB = YES;
+    [MTPDevice scan:^(NSArray<MTPDevice *> *devices) {
+        self.scanningUSB = NO;
+        if (!devices || self.quitting)
+            return;
+        BOOL requested = self.rescanUSB;
+        self.rescanUSB = NO;
+        NSArray *old = [self.players valueForKey:@"connection"];
+        self.players = devices;
+        if (self.mtp) {
+            if (![[devices valueForKey:@"connection"] containsObject:self.mtp.connection]) {
+                self.pending = nil;
+                self.disconnected = YES;
+                self.disk.server.volume.offline = YES;
+                if (self.disk)
+                    [self ejectDisk:nil];
+                else if (!self.busy) {
+                    [self releaseMTP];
+                    [self waiting];
+                }
+            }
+            return;
+        }
+        if (self.busy || self.disk || self.camera.device)
+            return;
+        for (MTPDevice *device in devices) {
+            if (!requested && [old containsObject:device.connection])
+                continue;
+            if ([NSUserDefaults.standardUserDefaults boolForKey:device.key]) {
+                [self connectMTP:device];
+                return;
+            }
+            [self show:@"MTP device detected" detail:@"Select it in Auto-Mount"];
+        }
+        if (!devices.count && old.count)
+            [self waiting];
+    }];
+}
 - (void)menuWillOpen:(NSMenu *)menu {
     [self.models removeAllItems];
     for (ICCameraDevice *d in self.camera.candidates) {
@@ -79,8 +167,16 @@ static BOOL mounted(Disk *disk) {
                          : NSControlStateValueOff;
         item.enabled = key != nil || (!self.busy && !self.disk);
     }
+    for (MTPDevice *device in self.players) {
+        NSString *title = [@"MTP · " stringByAppendingString:device.name];
+        NSMenuItem *item = [self.models addItemWithTitle:title action:@selector(toggleMTP:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = device;
+        item.state = [NSUserDefaults.standardUserDefaults boolForKey:device.key] ?
+            NSControlStateValueOn : NSControlStateValueOff;
+    }
     if (!self.models.numberOfItems)
-        [self.models addItemWithTitle:@"No USB cameras detected" action:NULL keyEquivalent:@""].enabled = NO;
+        [self.models addItemWithTitle:@"No cameras or MTP devices detected" action:NULL keyEquivalent:@""].enabled = NO;
 
     SMAppServiceStatus status = SMAppService.mainAppService.status;
     self.login.state = status == SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
@@ -150,7 +246,7 @@ static BOOL mounted(Disk *disk) {
         } else if ([release isNewerThan:current]) {
             alert.messageText = [NSString stringWithFormat:@"Camera Mount %@ is available", release.version];
             alert.informativeText =
-                [NSString stringWithFormat:@"You’re running %@. Finish any transfers, eject the camera and "
+                [NSString stringWithFormat:@"You’re running %@. Finish any transfers, eject the disk and "
                                            @"quit Camera Mount before replacing the app in Applications.",
                                            current];
             if (release.installerURL)
@@ -182,9 +278,9 @@ static BOOL mounted(Disk *disk) {
     guide.messageText = @"Camera Mount lives in your menu bar";
     guide.informativeText =
         @"Connect a powered-on USB camera in PTP mode. Allow removable volume access if asked.\n\n"
-        @"The Leica M11-P mounts automatically. For other cameras, click the camera icon and choose "
-        @"Auto-Mount, then select your model.\n\n"
-        @"A filled icon means your read-only disk is ready. Choose Show in Finder to see your photos. Eject "
+        @"The Leica M11-P mounts automatically. For Android, unlock the phone and select File Transfer. "
+        @"In Auto-Mount, choose the MTP entry for your device. For other cameras, select your model.\n\n"
+        @"A filled icon means your read-only disk is ready. Choose Show in Finder to see your files. Eject "
         @"before unplugging.";
     guide.icon = NSApp.applicationIconImage;
     [guide addButtonWithTitle:@"Got It"];
@@ -201,12 +297,12 @@ static BOOL mounted(Disk *disk) {
     name.attributedTitle =
         [[NSAttributedString alloc] initWithString:@"Camera Mount"
                                         attributes:@{NSFontAttributeName : [NSFont boldSystemFontOfSize:14]}];
-    self.stateLine = [self add:@"Waiting for a USB camera" action:NULL];
+    self.stateLine = [self add:@"Waiting for a USB device" action:NULL];
     self.detailLine = [self add:@"" action:NULL];
     [menu addItem:NSMenuItem.separatorItem];
     self.reveal = [self add:@"Show in Finder" action:@selector(revealDisk:)];
     self.eject = [self add:@"Eject Camera" action:@selector(ejectDisk:)];
-    self.retry = [self add:@"Scan for Camera" action:@selector(scan:)];
+    self.retry = [self add:@"Scan for Devices" action:@selector(scan:)];
     [menu addItem:NSMenuItem.separatorItem];
     self.models = [[NSMenu alloc] initWithTitle:@"Auto-Mount"];
     self.models.autoenablesItems = NO;
@@ -250,25 +346,29 @@ static BOOL mounted(Disk *disk) {
         [settings setBool:YES forKey:@"DidShowGuide"];
     }
     [self.camera start];
+    [self pollUSB:YES];
     [NSTimer
         scheduledTimerWithTimeInterval:3
                                repeats:YES
                                  block:^(NSTimer *timer) {
                                      MountApp *app = weakSelf;
+                                     [app pollUSB:NO];
                                      if (app.disk && !app.busy && (!mounted(app.disk) || app.disconnected))
                                          [app ejectDisk:nil];
                                  }]
         .tolerance = 0.6;
 }
 - (void)waiting {
-    [self show:@"Waiting for a USB camera" detail:@"Connect via USB in PTP mode"];
+    [self show:@"Waiting for a USB device" detail:@"Use PTP for cameras or MTP for file transfer"];
 }
 - (void)scan:(id)sender {
     if (self.busy || self.disk)
         return;
+    [self releaseMTP];
     [self.camera stop];
     [self waiting];
     [self.camera start];
+    [self pollUSB:YES];
 }
 - (void)mountPending {
     if (self.busy || self.disk || !self.pending || self.quitting)
@@ -281,10 +381,11 @@ static BOOL mounted(Disk *disk) {
         return;
     }
     NSUInteger skipped = self.skipped;
-    NSString *label = diskLabel(self.camera.device.name);
+    NSString *label = diskLabel(self.mtp.name ?: self.camera.device.name);
     self.busy = YES;
     self.disconnected = NO;
-    [self show:@"Mounting camera…" detail:nil];
+    self.eject.title = self.mtp ? @"Eject Device" : @"Eject Camera";
+    [self show:@"Mounting disk…" detail:nil];
     dispatch_async(background(), ^{
         Disk *d = [Disk new];
         Volume *volume = [[Volume alloc] initWithFiles:files label:label];
@@ -307,6 +408,7 @@ static BOOL mounted(Disk *disk) {
                     summary = [summary stringByAppendingFormat:@" · %lu skipped", skipped];
                 [self show:[label stringByAppendingString:@" is mounted"] detail:summary];
             } else {
+                [self releaseMTP];
                 if (self.quitting) {
                     [self finishQuit:YES];
                     return;
@@ -317,7 +419,7 @@ static BOOL mounted(Disk *disk) {
                     [self show:@"Mount failed"
                         detail:d.problem
                                    ?: (volume ? @"Local disk service unavailable"
-                                              : @"Unsupported camera file or volume size")];
+                                              : @"Unsupported folder, file or volume size")];
                 [self mountPending];
             }
         });
@@ -332,7 +434,7 @@ static BOOL mounted(Disk *disk) {
         return;
     self.busy = YES;
     Disk *d = self.disk;
-    [self show:@"Ejecting camera…" detail:nil];
+    [self show:@"Ejecting disk…" detail:nil];
     dispatch_async(background(), ^{
         BOOL ok = [d detach];
         if (ok)
@@ -346,13 +448,14 @@ static BOOL mounted(Disk *disk) {
                 return;
             }
             self.disk = nil;
+            [self releaseMTP];
             if (self.quitting) {
                 [self finishQuit:YES];
                 return;
             }
             if (!self.disconnected) {
                 [self.camera.device requestCloseSession];
-                [self show:@"Camera ejected" detail:@"Reconnect or scan to mount again"];
+                [self show:@"Disk ejected" detail:@"Reconnect or scan to mount again"];
             } else
                 [self waiting];
             [self mountPending];
@@ -370,6 +473,7 @@ static BOOL mounted(Disk *disk) {
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (!self.disk && !self.busy) {
+        [self.mtp close];
         [self.camera stop];
         return NSTerminateNow;
     }
