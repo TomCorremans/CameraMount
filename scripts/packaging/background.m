@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
             [color(0xf6f6f4) setFill];
             NSRectFill(NSMakeRect(0, 0, 640, 396));
             label(@"Install Camera Mount", 42, 26, NSFontWeightBold, 0x191c20);
-            label(@"Drag the camera to Applications, then open it from there.", 77, 15, NSFontWeightRegular,
+            label(@"Drag Camera Mount to Applications, then open it from there.", 77, 15, NSFontWeightRegular,
                   0x494e54);
             const CGFloat mid = 396 - 175;
             NSBezierPath *path = [NSBezierPath bezierPath];
@@ -57,9 +57,9 @@ int main(int argc, char **argv) {
             [color(0xe8ebec) setFill];
             [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(27, 22, 586, 90) xRadius:14 yRadius:14] fill];
             label(@"First launch", 307, 14, NSFontWeightSemibold, 0x202327);
-            label(@"Apple hasn’t notarized this app. If macOS blocks it, review the warning", 332, 14,
-                  NSFontWeightRegular, 0x363c42);
-            label(@"in System Settings → Privacy & Security. Only open a copy you trust.", 352, 14,
+            label(@"If macOS can’t verify the developer, open System Settings.", 332, 14, NSFontWeightRegular,
+                  0x363c42);
+            label(@"Under Privacy & Security, select Open Anyway for Camera Mount.", 352, 14,
                   NSFontWeightRegular, 0x363c42);
             [NSGraphicsContext restoreGraphicsState];
             NSString *file =

@@ -42,4 +42,4 @@ python -m pip install dmgbuild==2.0.0
 ./scripts/package.sh
 ```
 
-The script generates a universal app, checks the disk image, verifies its embedded app signature and Applications link, and writes `build/CameraMount.dmg` and `build/CameraMount.dmg.sha256`. Keep those filenames stable for the README link. The local ad hoc signature checks app integrity only. State the absence of Developer ID signing and Apple notarization in the release notes.
+The script generates a universal app, checks the disk image, verifies its embedded app signature and Applications link, and writes `build/CameraMount.dmg` and `build/CameraMount.dmg.sha256`. Keep those filenames stable for the README link. Keep the first-launch note consistent across the README, installer and release notes. Describe the actual signing and notarization status and the macOS prompt users may see.
