@@ -3,6 +3,9 @@
 @interface Photo : NSObject
 @property NSString *name, *folder;
 @property NSDate *date;
+// nil selects camera grouping. An empty array places an MTP item at the root.
+@property(copy) NSArray<NSString *> *parents;
+@property BOOL directory;
 @property uint64_t size;
 @property(copy) NSData * (^read)(uint64_t offset, NSUInteger length);
 @end

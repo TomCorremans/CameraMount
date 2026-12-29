@@ -21,6 +21,7 @@ static void put32(uint8_t *p, uint32_t x) {
 @interface Directory : Photo
 @property NSMutableArray<Photo *> *children;
 @property NSMutableSet *names;
+@property(weak) Directory *parent;
 @end
 @implementation Directory
 - (instancetype)init {
@@ -120,12 +121,55 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
                 .location != NSNotFound)
         return nil;
     NSString *padded = [label stringByPaddingToLength:11 withString:@" " startingAtIndex:0];
-    Directory *root = [Directory new], *dcim = [Directory new];
-    dcim.name = @"DCIM";
-    addChild(root, dcim);
-    NSMutableArray<Directory *> *dirs = [NSMutableArray arrayWithObjects:root, dcim, nil];
+    Directory *root = [Directory new], *dcim = nil;
+    [root.names addObjectsFromArray:@[ @".METADATA_NEVER_INDEX", @"METADA~1" ]];
+    NSMutableArray<Directory *> *dirs = [NSMutableArray arrayWithObject:root];
     NSMutableDictionary *folders = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSArray *, Directory *> *paths = [NSMutableDictionary dictionary];
+    NSMutableArray<Photo *> *payload = [NSMutableArray array];
     for (Photo *photo in files) {
+        if (photo.parents) {
+            NSArray *parts = photo.directory ? [photo.parents arrayByAddingObject:photo.name] : photo.parents;
+            if (parts.count > 64)
+                return nil;
+            Directory *parent = root;
+            NSMutableArray *path = [NSMutableArray array];
+            for (NSString *part in parts) {
+                [path addObject:part];
+                Directory *child = paths[path];
+                if (!child) {
+                    if (dirs.count >= 4096)
+                        return nil;
+                    child = [Directory new];
+                    child.name = part;
+                    child.parent = parent;
+                    if (!addChild(parent, child))
+                        return nil;
+                    paths[path] = child;
+                    [dirs addObject:child];
+                }
+                parent = child;
+            }
+            if (photo.directory) {
+                if (photo.date)
+                    parent.date = photo.date;
+                continue;
+            }
+            if (photo.size > UINT32_MAX || (photo.size && !photo.read) || !addChild(parent, photo))
+                return nil;
+            if (photo.size)
+                [payload addObject:photo];
+            continue;
+        }
+        if (!dcim) {
+            dcim = [Directory new];
+            dcim.name = @"DCIM";
+            dcim.parent = root;
+            if (!addChild(root, dcim))
+                return nil;
+            [dirs addObject:dcim];
+        }
+        [payload addObject:photo];
         if (!photo.size || photo.size > UINT32_MAX || !photo.read)
             return nil;
         NSString *group = photo.folder.length ? photo.folder : @"100MEDIA";
@@ -133,6 +177,7 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
         if (!d || d.children.count >= 3000 || [d.names containsObject:photo.name.uppercaseString]) {
             d = [Directory new];
             d.name = group;
+            d.parent = dcim;
             if (!addChild(dcim, d)) {
                 int i = 100;
                 do {
@@ -149,7 +194,7 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
     }
     uint64_t next = 2;
     for (Directory *d in dirs) {
-        NSUInteger entries = 3;
+        NSUInteger entries = d == root ? 5 : 3;
         for (Photo *x in d.children)
             entries += 1 + (x.longName ? (x.name.length + 12) / 13 : 0);
         if (entries > 65535)
@@ -161,7 +206,7 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
     uint64_t directoryClusters = next - 2;
     // Keep probes of the first/last few MB away from real camera data.
     next += 128;
-    for (Photo *f in files) {
+    for (Photo *f in payload) {
         f.cluster = (uint32_t)next;
         f.span = (uint32_t)clusters(f.size);
         next += f.span;
@@ -207,7 +252,7 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
     uint32_t *fat = (uint32_t *)(b + Reserved * Sector);
     fat[0] = 0x0ffffff8;
     fat[1] = 0x0fffffff;
-    for (Photo *x in [dirs arrayByAddingObjectsFromArray:(NSArray *)files]) {
+    for (Photo *x in [dirs arrayByAddingObjectsFromArray:(NSArray *)payload]) {
         x.start = dataStart + ((uint64_t)x.cluster - 2) * Cluster;
         for (uint32_t j = 0; j < x.span; j++)
             fat[x.cluster + j] = (j + 1 == x.span) ? 0x0fffffff : x.cluster + j + 1;
@@ -227,7 +272,7 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
         } else {
             writeEntry(p, @".          ", 16, d.cluster, 0, d.date);
             p += 32;
-            writeEntry(p, @"..         ", 16, d == dcim ? 0 : dcim.cluster, 0, d.date);
+            writeEntry(p, @"..         ", 16, d.parent == root ? 0 : d.parent.cluster, 0, d.date);
             p += 32;
         }
         for (Photo *x in d.children) {
@@ -239,8 +284,11 @@ static uint8_t *writeLongName(uint8_t *p, Photo *item) {
         }
     }
     _metadata = meta;
-    _files = [files copy];
-    _count = files.count;
+    _files = [payload copy];
+    _count = 0;
+    for (Photo *entry in files)
+        if (!entry.directory)
+            ++_count;
     _cache = [NSCache new];
     _cache.totalCostLimit = 96 * 1024 * 1024;
     return self;
