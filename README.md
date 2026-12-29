@@ -1,0 +1,57 @@
+# Camera Mount
+
+Mount a USB camera as a read-only disk in macOS. Browse the DCIM folder in Finder or choose it as the source in a photo importer. Camera Mount reads the bytes an app requests, so you can start browsing without copying an entire card.
+
+Camera Mount is a menu bar app. It never writes to the camera, launches an importer or starts an import. Your photo software decides whether to open its import window.
+
+## Compatibility
+
+| Device | Support |
+| --- | --- |
+| Leica M11-P in PTP mode | Enabled by default. The original M11 Mount build was tested with physical hardware and Capture One. |
+| Other USB cameras listed by macOS Image Capture | Experimental. Choose the model from the Auto-Mount menu. The camera must expose a file list and support reading file ranges. |
+| Android file transfer, music players and other general MTP storage | Unsupported. The app has no general MTP filesystem backend. |
+| Card readers and USB mass storage | Ignored. Finder already mounts these. |
+
+The public build supports one camera at a time. The disk presents a snapshot of files that [ImageCaptureCore](https://developer.apple.com/documentation/imagecapturecore) makes available, grouped under DCIM. It does not expose a device's full filesystem. An MTP label in System Information alone does not establish compatibility.
+
+## Build and run
+
+Use macOS 14 or newer with the Apple command line developer tools. To install the tools, run `xcode-select --install`. From the project folder run the following commands.
+
+```sh
+./test.sh
+./build.sh
+open "Camera Mount.app"
+```
+
+The build produces a locally signed app for the Mac that built it. No third-party drivers or package manager are required. If you have the original M11 Mount running, eject the camera and quit that app before trying Camera Mount.
+
+1. Connect the powered-on camera by USB. Choose PTP or photo transfer mode if available. Allow removable volume access if macOS asks.
+2. Click the camera icon in the menu bar. Under **Auto-Mount**, select a connected model to enable it. This mounts it immediately when no other camera is active and remembers its USB vendor and product IDs for future connections. Devices without usable IDs offer a one-time mount.
+3. Choose **Show in Finder** or select the disk in your importer. If the camera saves redundant copies, check the separate DCIM folders before importing.
+4. Finish copying and choose **Eject Camera** or eject in Finder before disconnecting. To refresh after taking more pictures, eject and use **Scan for Camera**.
+
+Unchecking a model disables future automatic mounts. It leaves an active disk available until ejection. To start at login, move the app to Applications and select **Open at Login**. To uninstall, disable that setting, quit and move the app to Trash.
+
+## Limits and troubleshooting
+
+- A filled camera icon means the volume is mounted. If no model is listed, check Apple's Image Capture app, the cable, permissions and USB mode. Quit other software that needs exclusive camera access and rescan.
+- Keep the camera awake during reads. An interrupted read can leave an incomplete copy on the destination. Verify imported files before clearing a card.
+- FAT32 limits each file to less than 4 GiB. Oversized, empty and unnamed entries are skipped. The menu reports skipped entries. Unsupported filenames or very large catalogs can prevent mounting. Reported capacity represents a virtual disk.
+- Folder names can be remapped to avoid collisions. If both internal and card storage expose the same files, both copies can appear.
+- After an unexpected app exit, a stale image may need to be ejected in Finder.
+
+## How it works
+
+The camera adapter obtains a media catalog from ImageCaptureCore. The volume builder generates FAT32 metadata in memory, with file clusters mapped to camera reads. Apple's disk image tool reads the virtual image over a random per-mount HTTP URL bound to IPv4 loopback. A memory cache reduces repeated USB reads. Finder, importers and macOS may also cache data or request previews.
+
+No telemetry or external server is required. The random URL is accessible to local processes that know it. Treat it as private, especially on a shared Mac. Avoid posting disk image diagnostics, which may contain the URL. The virtual volume has the same local visibility considerations as other mounted disks.
+
+## Development
+
+Run `./test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries and disconnection. Run `./test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](CONTRIBUTING.md) to report hardware results.
+
+## License
+
+[MIT](LICENSE). Independent project, unaffiliated with camera manufacturers and photo software vendors.

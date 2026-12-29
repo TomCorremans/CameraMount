@@ -1,0 +1,295 @@
+#import "Disk.h"
+#import "Model.h"
+#import <ServiceManagement/ServiceManagement.h>
+#include <sys/mount.h>
+
+static dispatch_queue_t background(void) {
+    return dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+}
+static BOOL mounted(Disk *disk) {
+    struct statfs *entries = NULL;
+    int count = getmntinfo_r_np(&entries, MNT_NOWAIT);
+    BOOL found = count <= 0;
+    for (int i = 0; i < count && !found; i++)
+        found = strcmp(entries[i].f_mntfromname, disk.node.fileSystemRepresentation) == 0 &&
+                strcmp(entries[i].f_mntonname, disk.mountPoint.fileSystemRepresentation) == 0;
+    free(entries);
+    return found;
+}
+
+@interface MountApp : NSObject <NSApplicationDelegate, NSMenuDelegate>
+@property NSStatusItem *item;
+@property NSMenuItem *stateLine, *detailLine, *eject, *retry, *login, *reveal;
+@property Camera *camera;
+@property NSMenu *models;
+@property NSUInteger skipped;
+@property Disk *disk;
+@property NSArray<Photo *> *pending;
+@property BOOL busy, quitting, disconnected;
+@end
+
+@implementation MountApp
+- (NSMenuItem *)add:(NSString *)title action:(SEL)action {
+    NSMenuItem *i = [self.item.menu addItemWithTitle:title action:action keyEquivalent:@""];
+    i.target = self;
+    i.enabled = action != NULL;
+    return i;
+}
+- (void)show:(NSString *)status detail:(NSString *)detail {
+    self.stateLine.title = status;
+    self.detailLine.title = detail ?: @"";
+    self.detailLine.hidden = !detail.length;
+    self.item.button.toolTip = [@"Camera Mount · " stringByAppendingString:status];
+    NSString *symbol = self.disk ? @"camera.fill" : @"camera";
+    self.item.button.image = [NSImage imageWithSystemSymbolName:symbol
+                                       accessibilityDescription:@"Camera Mount"];
+    self.item.button.image.template = YES;
+    self.eject.enabled = self.disk && !self.busy;
+    self.reveal.enabled = self.eject.enabled && !self.disconnected;
+    self.retry.enabled = !self.disk && !self.busy;
+}
+- (void)toggleModel:(NSMenuItem *)item {
+    ICCameraDevice *device = item.representedObject;
+    if (![self.camera.candidates containsObject:device])
+        return;
+    NSString *key = modelKey(device.usbVendorID, device.usbProductID);
+    BOOL enable = item.state != NSControlStateValueOn;
+    if (key)
+        [NSUserDefaults.standardUserDefaults setBool:enable forKey:key];
+    if (enable && !self.busy && !self.disk)
+        [self.camera connect:device];
+}
+- (void)menuWillOpen:(NSMenu *)menu {
+    [self.models removeAllItems];
+    for (ICCameraDevice *d in self.camera.candidates) {
+        NSString *key = modelKey(d.usbVendorID, d.usbProductID);
+        NSString *name = d.name.length ? d.name : @"USB camera";
+        NSString *title = key ? name : [name stringByAppendingString:@" (mount once)"];
+        NSMenuItem *item = [self.models addItemWithTitle:title
+                                                  action:@selector(toggleModel:)
+                                           keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = d;
+        item.state = automaticModel(d.usbVendorID, d.usbProductID, NSUserDefaults.standardUserDefaults)
+                         ? NSControlStateValueOn
+                         : NSControlStateValueOff;
+        item.enabled = key != nil || (!self.busy && !self.disk);
+    }
+    if (!self.models.numberOfItems)
+        [self.models addItemWithTitle:@"No USB cameras detected" action:NULL keyEquivalent:@""].enabled = NO;
+
+    SMAppServiceStatus status = SMAppService.mainAppService.status;
+    self.login.state = status == SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    self.login.title =
+        status == SMAppServiceStatusRequiresApproval ? @"Approve in Login Items…" : @"Open at Login";
+}
+- (void)toggleLogin:(id)sender {
+    SMAppService *service = SMAppService.mainAppService;
+    if (service.status == SMAppServiceStatusRequiresApproval) {
+        [SMAppService openSystemSettingsLoginItems];
+        return;
+    }
+    NSError *error = nil;
+    if (service.status == SMAppServiceStatusEnabled)
+        [service unregisterAndReturnError:&error];
+    else
+        [service registerAndReturnError:&error];
+    if (error) {
+        [NSApp activate];
+        [[NSAlert alertWithError:error] runModal];
+    } else if (service.status == SMAppServiceStatusRequiresApproval)
+        [SMAppService openSystemSettingsLoginItems];
+}
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Camera Mount"];
+    menu.autoenablesItems = NO;
+    menu.delegate = self;
+    self.item.menu = menu;
+    NSMenuItem *name = [self add:@"Camera Mount" action:NULL];
+    name.attributedTitle =
+        [[NSAttributedString alloc] initWithString:@"Camera Mount"
+                                        attributes:@{NSFontAttributeName : [NSFont boldSystemFontOfSize:14]}];
+    self.stateLine = [self add:@"Waiting for a USB camera" action:NULL];
+    self.detailLine = [self add:@"" action:NULL];
+    [menu addItem:NSMenuItem.separatorItem];
+    self.reveal = [self add:@"Show in Finder" action:@selector(revealDisk:)];
+    self.eject = [self add:@"Eject Camera" action:@selector(ejectDisk:)];
+    self.retry = [self add:@"Scan for Camera" action:@selector(scan:)];
+    [menu addItem:NSMenuItem.separatorItem];
+    self.models = [[NSMenu alloc] initWithTitle:@"Auto-Mount"];
+    self.models.autoenablesItems = NO;
+    NSMenuItem *models = [self add:@"Auto-Mount" action:NULL];
+    models.submenu = self.models;
+    models.enabled = YES;
+    self.login = [self add:@"Open at Login" action:@selector(toggleLogin:)];
+    [self add:@"Quit Camera Mount" action:@selector(quit:)].keyEquivalent = @"q";
+    self.camera = [Camera new];
+    __weak MountApp *weakSelf = self;
+    self.camera.status = ^(NSString *s) {
+        MountApp *app = weakSelf;
+        if (!app.busy && !app.disk)
+            [app show:s detail:nil];
+    };
+    self.camera.ready = ^(NSArray<ICCameraFile *> *files) {
+        MountApp *app = weakSelf;
+        if (app.quitting || (app.disk && !app.disconnected))
+            return;
+        app.pending = cameraPhotos(files);
+        app.skipped = files.count - app.pending.count;
+        [app mountPending];
+    };
+    self.camera.gone = ^{
+        MountApp *app = weakSelf;
+        app.pending = nil;
+        app.disconnected = YES;
+        if (app.disk) {
+            app.disk.server.volume.offline = YES;
+            [app ejectDisk:nil];
+        } else if (!app.busy)
+            [app waiting];
+    };
+    [self waiting];
+    [self.camera start];
+    [NSTimer
+        scheduledTimerWithTimeInterval:3
+                               repeats:YES
+                                 block:^(NSTimer *timer) {
+                                     MountApp *app = weakSelf;
+                                     if (app.disk && !app.busy && (!mounted(app.disk) || app.disconnected))
+                                         [app ejectDisk:nil];
+                                 }]
+        .tolerance = 0.6;
+}
+- (void)waiting {
+    [self show:@"Waiting for a USB camera" detail:@"Connect via USB in PTP mode"];
+}
+- (void)scan:(id)sender {
+    if (self.busy || self.disk)
+        return;
+    [self.camera stop];
+    [self waiting];
+    [self.camera start];
+}
+- (void)mountPending {
+    if (self.busy || self.disk || !self.pending || self.quitting)
+        return;
+    NSArray *files = self.pending;
+    self.pending = nil;
+    if (!files.count) {
+        [self show:@"No readable camera files" detail:@"Check access, file sizes and USB mode"];
+        [self.camera.device requestCloseSession];
+        return;
+    }
+    NSUInteger skipped = self.skipped;
+    NSString *label = diskLabel(self.camera.device.name);
+    self.busy = YES;
+    self.disconnected = NO;
+    [self show:@"Mounting camera…" detail:nil];
+    dispatch_async(background(), ^{
+        Disk *d = [Disk new];
+        Volume *volume = [[Volume alloc] initWithFiles:files label:label];
+        d.server = [[Server alloc] initWithVolume:volume];
+        BOOL ok = d.server && [d attach];
+        if (!ok) {
+            [d detach];
+            [d.server stop];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.busy = NO;
+            if (ok) {
+                self.disk = d;
+                if (self.disconnected || self.quitting) {
+                    [self ejectDisk:nil];
+                    return;
+                }
+                NSString *summary = [NSString stringWithFormat:@"%lu files · Read-only", volume.count];
+                if (skipped)
+                    summary = [summary stringByAppendingFormat:@" · %lu skipped", skipped];
+                [self show:[label stringByAppendingString:@" is mounted"] detail:summary];
+            } else {
+                if (self.quitting) {
+                    [self finishQuit:YES];
+                    return;
+                }
+                if (self.disconnected)
+                    [self waiting];
+                else
+                    [self show:@"Mount failed"
+                        detail:d.problem
+                                   ?: (volume ? @"Local disk service unavailable"
+                                              : @"Unsupported camera file or volume size")];
+                [self mountPending];
+            }
+        });
+    });
+}
+- (void)revealDisk:(id)sender {
+    if (self.disk.mountPoint)
+        [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:self.disk.mountPoint isDirectory:YES]];
+}
+- (void)ejectDisk:(id)sender {
+    if (self.busy || !self.disk)
+        return;
+    self.busy = YES;
+    Disk *d = self.disk;
+    [self show:@"Ejecting camera…" detail:nil];
+    dispatch_async(background(), ^{
+        BOOL ok = [d detach];
+        if (ok)
+            [d.server stop];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.busy = NO;
+            if (!ok) {
+                [self show:@"Volume still in use" detail:@"Finish copying, then eject again"];
+                if (self.quitting)
+                    [self finishQuit:NO];
+                return;
+            }
+            self.disk = nil;
+            if (self.quitting) {
+                [self finishQuit:YES];
+                return;
+            }
+            if (!self.disconnected) {
+                [self.camera.device requestCloseSession];
+                [self show:@"Camera ejected" detail:@"Reconnect or scan to mount again"];
+            } else
+                [self waiting];
+            [self mountPending];
+        });
+    });
+}
+- (void)quit:(id)sender {
+    [NSApp terminate:nil];
+}
+- (void)finishQuit:(BOOL)ok {
+    self.quitting = NO;
+    if (ok)
+        [self.camera stop];
+    [NSApp replyToApplicationShouldTerminate:ok];
+}
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
+    if (!self.disk && !self.busy) {
+        [self.camera stop];
+        return NSTerminateNow;
+    }
+    self.quitting = YES;
+    [self ejectDisk:nil];
+    return NSTerminateLater;
+}
+@end
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        NSApplication *app = NSApplication.sharedApplication;
+        if ([NSRunningApplication
+                runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier]
+                .count > 1)
+            return 0;
+        MountApp *delegate = [MountApp new];
+        app.delegate = delegate;
+        [app run];
+    }
+    return 0;
+}
