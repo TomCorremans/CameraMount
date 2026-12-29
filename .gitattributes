@@ -1,2 +1,3 @@
+# Keep shell scripts executable on macOS after cross-platform checkouts by using LF endings.
 * text=auto
 *.sh text eol=lf
