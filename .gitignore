@@ -5,6 +5,8 @@
 *.o
 *.log
 *.zip
+*.dmg
+*.dmg.sha256
 build/
 DerivedData/
 testVolume
