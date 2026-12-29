@@ -9,4 +9,6 @@ Run these commands from the repository root on macOS.
 | `./scripts/test.sh --mount` | Also mounts and ejects a temporary test disk. |
 | `./scripts/package.sh` | Builds the app, verifies the installer and writes the DMG and SHA-256 checksum under `build/`. |
 
+To check the finished installer against the generated checksum, run `(cd build && shasum -a 256 -c CameraMount.dmg.sha256)`. A matching image prints `CameraMount.dmg: OK`.
+
 For packaging, install [the release tools](../.github/CONTRIBUTING.md#package-a-macos-release) first. The [packaging folder](packaging/) contains the app icon generator, installer artwork and Finder layout.
