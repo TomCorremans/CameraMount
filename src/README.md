@@ -5,4 +5,10 @@
 3. [Volume.m](Volume.m) builds the FAT32 directory and allocation tables in memory. A read inside a photo maps to an offset in the original camera file.
 4. [Server.m](Server.m) serves byte ranges over a temporary loopback URL. [Disk.m](Disk.m) asks macOS to mount that image read-only and checks its identity before ejecting it.
 
-[Main.m](Main.m) coordinates mounting, ejection and the menu bar. [Updates.m](Updates.m) handles manual release checks independently of camera access.
+## Ejecting and reconnecting
+
+[Main.m](Main.m) keeps the disk mounted if macOS reports that it’s still in use. After a successful eject, reconnecting or choosing **Scan for Camera** starts a fresh scan. This lets users leave the USB cable attached without immediately remounting the disk.
+
+## Updates
+
+[Updates.m](Updates.m) handles manual release checks independently of camera access.
