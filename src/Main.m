@@ -1,5 +1,6 @@
 #import "Disk.h"
 #import "Model.h"
+#import "Updates.h"
 #import <ServiceManagement/ServiceManagement.h>
 #include <sys/mount.h>
 
@@ -17,7 +18,10 @@ static BOOL mounted(Disk *disk) {
     return found;
 }
 
-@interface MountApp : NSObject <NSApplicationDelegate, NSMenuDelegate>
+@interface MountApp : NSObject <NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate>
+@property NSAlert *updateAlert;
+@property CMRelease *latestRelease;
+@property NSButton *downloadButton;
 @property NSStatusItem *item;
 @property NSMenuItem *stateLine, *detailLine, *eject, *retry, *login, *reveal;
 @property Camera *camera;
@@ -100,6 +104,78 @@ static BOOL mounted(Disk *disk) {
     } else if (service.status == SMAppServiceStatusRequiresApproval)
         [SMAppService openSystemSettingsLoginItems];
 }
+- (void)openUpdateLink:(NSButton *)button {
+    NSURL *url =
+        button == self.downloadButton ? self.latestRelease.installerURL : self.latestRelease.notesURL;
+    if (!url)
+        url = [NSURL URLWithString:@"https://github.com/TomCorremans/CameraMount/releases"];
+    [NSWorkspace.sharedWorkspace openURL:url];
+    [self.updateAlert.window close];
+}
+- (void)dismissUpdate:(id)sender {
+    [self.updateAlert.window close];
+}
+- (void)windowWillClose:(NSNotification *)notification {
+    if (notification.object == self.updateAlert.window) {
+        self.updateAlert = nil;
+        self.latestRelease = nil;
+        self.downloadButton = nil;
+    }
+}
+- (void)checkUpdates:(NSMenuItem *)sender {
+    if (self.updateAlert) {
+        [NSApp activate];
+        [self.updateAlert.window makeKeyAndOrderFront:nil];
+        return;
+    }
+    if (!sender.enabled)
+        return;
+    NSString *title = sender.title;
+    sender.enabled = NO;
+    sender.title = @"Checking for Updates…";
+    CMCheckForUpdates(^(CMRelease *release, NSString *problem) {
+        sender.enabled = YES;
+        sender.title = title;
+        if (self.quitting)
+            return;
+        NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+        NSAlert *alert = [NSAlert new];
+        self.updateAlert = alert;
+        self.latestRelease = release;
+        alert.icon = NSApp.applicationIconImage;
+        if (problem) {
+            alert.messageText = @"Couldn’t check for updates";
+            alert.informativeText =
+                [NSString stringWithFormat:@"Camera Mount %@ is installed.\n\n%@", current, problem];
+        } else if ([release isNewerThan:current]) {
+            alert.messageText = [NSString stringWithFormat:@"Camera Mount %@ is available", release.version];
+            alert.informativeText =
+                [NSString stringWithFormat:@"You’re running %@. Finish any transfers, eject the camera and "
+                                           @"quit Camera Mount before replacing the app in Applications.",
+                                           current];
+            if (release.installerURL)
+                self.downloadButton = [alert addButtonWithTitle:@"Download Update"];
+        } else {
+            alert.messageText = @"You’re up to date";
+            alert.informativeText =
+                [NSString stringWithFormat:@"Installed version: %@\nLatest stable release: %@", current,
+                                           release.version];
+        }
+        NSButton *close = [alert addButtonWithTitle:self.downloadButton ? @"Later" : @"OK"];
+        [alert addButtonWithTitle:problem ? @"View Releases" : @"Release Notes"];
+        // Keep the main run loop available for USB reads while this window is visible.
+        NSWindow *window = alert.window;
+        window.delegate = self;
+        for (NSButton *button in alert.buttons) {
+            button.target = self;
+            button.action = button == close ? @selector(dismissUpdate:) : @selector(openUpdateLink:);
+        }
+        close.keyEquivalent = @"\e";
+        [NSApp activate];
+        [window center];
+        [window makeKeyAndOrderFront:nil];
+    });
+}
 - (void)showGuide:(id)sender {
     NSAlert *guide = [NSAlert new];
     guide.messageText = @"Camera Mount lives in your menu bar";
@@ -137,6 +213,8 @@ static BOOL mounted(Disk *disk) {
     models.submenu = self.models;
     models.enabled = YES;
     self.login = [self add:@"Open at Login" action:@selector(toggleLogin:)];
+    [menu addItem:NSMenuItem.separatorItem];
+    [self add:@"Check for Updates…" action:@selector(checkUpdates:)];
     [self add:@"Getting Started…" action:@selector(showGuide:)];
     [self add:@"Quit Camera Mount" action:@selector(quit:)].keyEquivalent = @"q";
     self.camera = [Camera new];

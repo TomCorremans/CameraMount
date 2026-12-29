@@ -13,3 +13,5 @@ fi
 clang -Isrc -Wall -Wextra -Wno-unused-parameter -fobjc-arc -framework Cocoa -framework ImageCaptureCore \
     src/Camera.m src/Model.m tests/CatalogTest.m -o "$tmp/catalog-test"
 "$tmp/catalog-test"
+clang -Isrc -Wall -Wextra -fobjc-arc -framework Foundation src/Updates.m tests/UpdatesTest.m -o "$tmp/updates-test"
+"$tmp/updates-test"

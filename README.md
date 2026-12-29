@@ -37,6 +37,12 @@ The public build supports one camera at a time. The disk presents a snapshot of 
 
 Unchecking a model disables future automatic mounts. It leaves an active disk available until ejection. To start at login, move the app to Applications and select **Open at Login**. To uninstall, disable that setting, quit and move the app to Trash.
 
+## Check for updates
+
+Click the camera icon in the menu bar and choose **Check for Updates…** to compare your version with the latest stable release on GitHub. If a newer installer is available, choose **Download Update** to open the DMG link in your browser. **Release Notes** opens the version’s GitHub page.
+
+Updates are manual. Finish any transfers, eject the camera disk and quit Camera Mount before dragging the new app into Applications. Versions older than 1.2.0 need [one manual download](https://github.com/TomCorremans/CameraMount/releases/latest/download/CameraMount.dmg) to get the update checker.
+
 ## Limits and troubleshooting
 
 - Image Capture sometimes signals completion before files arrive. Camera Mount waits for late batches and retries an empty catalog up to three times. If access remains empty, check the camera and use **Scan for Camera**.
@@ -50,7 +56,9 @@ Unchecking a model disables future automatic mounts. It leaves an active disk av
 
 The camera adapter obtains a media catalog from ImageCaptureCore. The volume builder generates FAT32 metadata in memory, with file clusters mapped to camera reads. Apple's disk image tool reads the virtual image over a random per-mount HTTP URL bound to IPv4 loopback. A memory cache reduces repeated USB reads. Finder, importers and macOS may also cache data or request previews.
 
-No telemetry or external server is required. The random URL is accessible to local processes that know it. Treat it as private, especially on a shared Mac. Avoid posting disk image diagnostics, which may contain the URL. The virtual volume has the same local visibility considerations as other mounted disks.
+Camera mounting works offline. There is no telemetry. Only choosing **Check for Updates…** sends a release request to GitHub. GitHub receives normal connection information such as your IP address. The request does not include your app version, device identifiers, filenames or photos.
+
+The random URL is accessible to local processes that know it. Treat it as private, especially on a shared Mac. Avoid posting disk image diagnostics, which may contain the URL. The virtual volume has the same local visibility considerations as other mounted disks.
 
 ## Build from source
 
@@ -66,7 +74,7 @@ The build produces a locally signed app for Apple silicon and Intel Macs. No thi
 
 ## Development
 
-Run `./scripts/test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries, delayed catalog updates, automatic rescan and disconnection. Run `./scripts/test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](.github/CONTRIBUTING.md) to report hardware results.
+Run `./scripts/test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries, delayed catalog updates, automatic rescan, disconnection and update checks. Run `./scripts/test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](.github/CONTRIBUTING.md) to report hardware results.
 
 ## License
 
