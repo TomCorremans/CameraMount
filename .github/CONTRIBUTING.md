@@ -2,6 +2,18 @@
 
 A report from a new camera is useful even if the mount fails. Include the model, firmware, macOS version, USB mode, whether Image Capture sees the device, and the first step that worked or failed. Leave out serial numbers, personal paths, photos, filenames, local image URLs and unredacted logs.
 
+## Camera compatibility report
+
+Copy this checklist into a GitHub issue. Mark any steps you could not test as untested.
+
+- Camera model, firmware and USB mode
+- macOS and Camera Mount versions
+- Camera listed in Image Capture and the Auto-Mount menu
+- DCIM folders visible in Finder
+- Sample file copied and compared successfully
+- Eject and reconnect behavior
+- Importer name and whether it recognized the disk
+
 ## Hardware checks
 
 1. Use a test card containing a few disposable images. Keep a separate verified copy.
