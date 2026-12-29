@@ -36,6 +36,7 @@ Unchecking a model disables future automatic mounts. It leaves an active disk av
 
 ## Limits and troubleshooting
 
+- Image Capture sometimes signals completion before files arrive. Camera Mount waits for late batches and retries an empty catalog up to three times. If access remains empty, check the camera and use **Scan for Camera**.
 - A filled camera icon means the volume is mounted. If no model is listed, check Apple's Image Capture app, the cable, permissions and USB mode. Quit other software that needs exclusive camera access and rescan.
 - Keep the camera awake during reads. An interrupted read can leave an incomplete copy on the destination. Verify imported files before clearing a card.
 - FAT32 limits each file to less than 4 GiB. Oversized, empty and unnamed entries are skipped. The menu reports skipped entries. Unsupported filenames or very large catalogs can prevent mounting. Reported capacity represents a virtual disk.
@@ -50,7 +51,7 @@ No telemetry or external server is required. The random URL is accessible to loc
 
 ## Development
 
-Run `./test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries and disconnection. Run `./test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](CONTRIBUTING.md) to report hardware results.
+Run `./test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries, delayed catalog updates, automatic rescan and disconnection. Run `./test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](CONTRIBUTING.md) to report hardware results.
 
 ## License
 

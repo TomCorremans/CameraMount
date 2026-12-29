@@ -1,6 +1,15 @@
 #import "Camera.h"
 #import "Model.h"
-@implementation Camera
+@implementation Camera {
+    // All camera delegate callbacks and delayed work are confined to the main queue.
+    NSUInteger _generation, _revision, _retries;
+    BOOL _complete, _delivered;
+}
+- (void)resetCatalog {
+    ++_generation;
+    ++_revision;
+    _complete = _delivered = NO;
+}
 - (void)start {
     if (self.browser)
         return;
@@ -11,6 +20,8 @@
     [self.browser start];
 }
 - (void)stop {
+    [self resetCatalog];
+    _retries = 0;
     self.browser.delegate = nil;
     [self.browser stop];
     self.browser = nil;
@@ -48,7 +59,13 @@
     self.status(@"Connecting to camera…");
     self.device = (ICCameraDevice *)d;
     self.device.delegate = self;
-    [d requestOpenSession];
+    [self resetCatalog];
+    NSUInteger generation = _generation;
+    // Allow macOS and any other photo clients to finish attaching first.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (generation == self->_generation && d == self.device)
+            [d requestOpenSession];
+    });
 }
 - (void)deviceBrowser:(ICDeviceBrowser *)b didRemoveDevice:(ICDevice *)d moreGoing:(BOOL)more {
     [self didRemoveDevice:d];
@@ -56,6 +73,8 @@
 - (void)didRemoveDevice:(ICDevice *)d {
     if (d != self.device)
         return;
+    [self resetCatalog];
+    _retries = 0;
     d.delegate = nil;
     self.device = nil;
     self.gone();
@@ -77,17 +96,72 @@
         }
     }
 }
+- (NSArray<ICCameraFile *> *)currentFiles {
+    NSMutableOrderedSet *files = [NSMutableOrderedSet orderedSet];
+    [self collect:self.device.contents in:files];
+    [self collect:self.device.mediaFiles in:files];
+    return files.array;
+}
+- (void)refreshSession {
+    // A fresh browser requests enumeration even when the previous session
+    // already reported 100 percent completion with zero files.
+    NSUInteger attempt = _retries + 1;
+    [self stop];
+    _retries = attempt;
+    NSUInteger generation = _generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (generation == self->_generation)
+            [self start];
+    });
+}
+- (void)checkCatalog {
+    if (!_complete || _delivered || !self.device)
+        return;
+    NSArray *files = [self currentFiles];
+    if (files.count) {
+        _delivered = YES;
+        _retries = 0;
+        self.ready(files);
+        return;
+    }
+    // A completion callback can precede both stores' file batches. Listen
+    // for late additions and recheck before discarding the current session.
+    if (_retries >= 3) {
+        self.status(@"No files found · Scan for Camera to retry");
+        return;
+    }
+    self.status(@"Waiting for camera files…");
+    NSUInteger revision = ++_revision;
+    int64_t delay = (2LL << _retries) * NSEC_PER_SEC;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay), dispatch_get_main_queue(), ^{
+        if (revision != self->_revision || self->_delivered || !self.device)
+            return;
+        if (self.currentFiles.count)
+            [self checkCatalog];
+        else
+            [self refreshSession];
+    });
+}
+- (void)scheduleCatalogCheck:(ICCameraDevice *)d {
+    if (d != self.device || !_complete || _delivered)
+        return;
+    NSUInteger revision = ++_revision;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 750 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (revision == self->_revision)
+            [self checkCatalog];
+    });
+}
 - (void)deviceDidBecomeReadyWithCompleteContentCatalog:(ICCameraDevice *)d {
     if (d != self.device)
         return;
-    NSMutableOrderedSet *files = [NSMutableOrderedSet orderedSet];
-    [self collect:d.contents in:files];
-    [self collect:d.mediaFiles in:files];
-    self.ready(files.array);
+    _complete = YES;
+    [self scheduleCatalogCheck:d];
 }
 - (void)cameraDevice:(ICCameraDevice *)d didAddItems:(NSArray *)i {
+    [self scheduleCatalogCheck:d];
 }
 - (void)cameraDevice:(ICCameraDevice *)d didRemoveItems:(NSArray *)i {
+    [self scheduleCatalogCheck:d];
 }
 - (void)cameraDevice:(ICCameraDevice *)d didRenameItems:(NSArray *)i {
 }

@@ -10,3 +10,6 @@ if [[ "${1:-}" == "--mount" ]]; then
         Disk.m Server.m Volume.m MountTest.m -o "$tmp/mount-test"
     "$tmp/mount-test"
 fi
+clang -Wall -Wextra -Wno-unused-parameter -fobjc-arc -framework Cocoa -framework ImageCaptureCore \
+    Camera.m Model.m CatalogTest.m -o "$tmp/catalog-test"
+"$tmp/catalog-test"
