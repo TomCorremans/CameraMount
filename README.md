@@ -74,7 +74,10 @@ The build produces a locally signed app for Apple silicon and Intel Macs. No thi
 
 ## Development
 
-Run `./scripts/test.sh` for generated-data tests covering model preferences, disk labels, large offsets, name validation, file boundaries, delayed catalog updates, automatic rescan, disconnection and update checks. Run `./scripts/test.sh --mount` on a Mac to also attach a temporary CAMTEST volume, check read-only status, compare a generated file and eject it. No camera is required. See [Contributing](.github/CONTRIBUTING.md) to report hardware results.
+- [How the camera appears in Finder](src/)
+- [Build the app and package the installer](scripts/)
+- [Run tests without a camera](tests/)
+- [Report camera compatibility](.github/CONTRIBUTING.md#camera-compatibility-report)
 
 ## License
 
